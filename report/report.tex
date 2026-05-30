@@ -1,0 +1,266 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{amssymb}
+\graphicspath{{../out/}}
+
+\title{Statistical Methods for Machine Learning \\
+\large SVM \& Logistic Regression for Wine-Quality Prediction
+}
+\author{Michael Chelli}
+\date{\today}
+
+\begin{document}
+\raggedright
+\maketitle
+\newpage
+\tableofcontents
+\newpage
+\section{Acknowledgements}
+\subsection{Declaration of independent work}
+I/We declare that this material, which I/We now submit for assessment,
+is entirely my/our own work and has not been taken from the work of others,
+save and to the extent that such work has been cited and acknowledged within the text of my/our work.
+I/We understand that plagiarism, collusion, and copying are grave and serious offences in the university
+and accept the penalties that would be imposed should I engage in plagiarism, collusion or copying.
+This assignment, or any part of it, has not been previously submitted by me/us or any other person for assessment on this or any other course of study.
+\subsection{Dependent work}
+Part of this project is taken from work of others: the file 
+\texttt{offline\_ucimlrepo.py} has been mainly copied from 
+\href{https://github.com/uci-ml-repo/ucimlrepo/tree/main}{ucimlrepo}.
+Originally I intended to use the ucimlrepo package to fetch the dataset, but due to an expired ssl certificate, I opted to load it from a local file.
+Since the official ucimlrepo package does not have the functionality to load from local files, I modified it so that it works for my specific case.
+
+I used the following python libraries:
+\begin{itemize}
+	\item numpy: for all the math operations needed.
+	\item matplotlib: to plot graphs.
+	\item json, pandas, ucimlrepo: to parse the dataset, all used only in \texttt{offline\_ucimlrepo.py}.
+\end{itemize}
+
+\newpage
+\section{Data Exploration and Preprocessing}
+\subsection{Data Observations}
+There is a total of 6497 datapoints in the dataset.
+Each datapoint has 13 dimensions, one of which is the target feature we want to predict (quality), and one of which is binary (color), the rest are all real numbers in different ranges, as can be seen from the following table.
+
+\begin{center}
+	\begin{tabular}{lccccc}
+		\hline
+		Variable & Min & Max & Median & Mean & Std. Dev. \\
+		\hline
+		fixed\_acidity & 3.80 & 15.90 & 7.0 & 7.22 & 1.30 \\
+		volatile\_acidity & 0.08 & 1.58 & 0.29 & 0.34 & 0.16 \\
+		citric\_acid & 0.00 & 1.66 & 0.31 & 0.32 & 0.15 \\
+		residual\_sugar & 0.60 & 65.80 & 3.0 & 5.44 & 4.76 \\
+		chlorides & 0.009 & 0.611 & 0.047 & 0.06 & 0.04 \\
+		free\_sulfur\_dioxide & 1.00 & 289.00 & 29.0 & 30.53 & 17.75 \\
+		total\_sulfur\_dioxide & 6.00 & 440.00 & 118.0 & 115.74 & 56.52 \\
+		density & 0.98711 & 1.03898 & 0.99489 & 0.99 & 0.00 \\
+		pH & 2.72 & 4.01 & 3.21 & 3.22 & 0.16 \\
+		sulphates & 0.22 & 2.00 & 0.51 & 0.53 & 0.15 \\
+		alcohol & 8.00 & 14.90 & 10.3 & 10.49 & 1.19 \\
+		quality & 3 & 9 & 6.0 & 5.82 & 0.87 \\
+		color & white & red & & & \\
+		\hline
+	\end{tabular}
+\end{center}
+
+As per assignment, wines with quality $\ge 6$ will be considered "good" and those with quality $< 6$ "bad".
+In this dataset there are 4113 good wines and 2384 bad wines.
+
+\subsection{Data Preprocessing}
+Since the dataset contains more good wines than bad ones,
+I decided to balance it by undersampling, picking only 2384 randomly selected good wines.
+Since because of performance reasons I cannot do many training iterations anyway,
+it shouldn't be too problematic that the dataset size is reduced.
+The total size of the dataset after undersampling is 4768.
+
+\begin{itemize}
+	\item Real-valued columns are standardized, making their mean 0 and standard deviation 1 for the training set.
+	Initially they have very different ranges, which would make training more difficult.
+	\item Color is 0-1 encoded: 1 represents red and 0 white.
+	\item The target feature is set to 1 if good ($\ge 6$ quality), and -1 if bad ($< 6$ quality).
+\end{itemize}
+
+The dataset is split 7 to 3 into training and test data. It is shuffled beforehand to make sure it's split randomly.
+
+\newpage
+\section{SVM and LR Implementation}
+\subsection{Implementation}
+The SVM model is trained with Pegasos.
+It takes as input a training set, the number of iterations, and its only hyperparameter: $\lambda$.\\
+The model has parameters $w$, and a prediction for point $x$ is $sign(w^T x)$.\\
+At each step it is updated like so: $w_{t+1} = (1 - \frac{1}{t}) w_t + \frac{ \mathbb{I} \{ h_{s_t}(w_t) > 0 \} }{\lambda t}$, where $s_t$ is an element taken at random from the training set.\\
+It should approach $w^* = argmin_{w \in R^d}(\frac{1}{m} \sum_{t=1}^m h_t(w) + \frac{\lambda}{2} \parallel w \parallel^2)$.
+
+The LR model is trained in a similar way, using stochastic gradient descent with regularization.\\
+As with Pegasos it takes a training set, the number of iterations and the regularization hyperparameter $\lambda$, but it also has an other hyperparameter: the learning rate.\\
+The model has parameters $w$, and a prediction for point $x$ is $sign(\sigma (w^T x) - 0.5)$.
+At each step it is updated like so: $w_{t+1} = w_t - \eta_t ( - \sigma (-y_t w^T x_t) y_t x_t + \lambda w )$.
+It should approach the minimum for regularized logistic loss.
+
+
+In general I chose the number of iterations small enough so that everything can be reproduced without using too much time.
+
+\subsection{Hyperparameter Tuning}
+Hyperparameters for all models are tuned using grid search.\\
+Each possibility for the hyperparameters is evaluated using K-fold cross validation, with $K=5$.\\
+The granularity of the grid is chosen so as not to use too much time.\\
+After the grid search each model is re-trained using the parameters where cross-validation gave the highest estimate for accuracy.
+
+Below are visualized results of hyperparameter tuning for SVM (Figure \ref{fig:hyp_svm}) and for LR (Figure \ref{fig:hyp_lr})
+
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/svm_hyper.pdf_tex}
+	\caption{Hyperparameter tuning results for SVM}
+	\label{fig:hyp_svm}
+\end{figure}
+
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/logistic_hyper.pdf_tex}
+	\caption{Hyperparameter tuning results for LR}
+	\label{fig:hyp_lr}
+\end{figure}
+
+\newpage
+\section{Kernel Methods}
+\subsection{Implementation}
+The kernel versions of SVM and LR are implemented separately from SVM and LR.
+They use the same algorithms, but adjusted to use kernels.
+They have the same set of parameters with their respective non-kernel version, plus the kernel function itself.
+
+Kernelization happens by keeping the support vectors and their weights.
+This means that complexity of prediction and training rises by a factor proportional to the number of support vectors.
+I did not use kernel matrices or any fancy tricks, so they are quite slower than what they could be.
+Although the kernel versions are slower, they can better represent non linearly separable distributions.
+In particular, the gaussian kernel is universal and so the algorithms can be consistent,
+so with a big enough training set and some time it should be possible to train them to represent the distribution much better.
+
+\subsection{Kernel functions}
+I used:
+\begin{itemize}
+	\item The quadratic kernel $K(x,x') = (1+x^Tx')^2$
+	\item The gaussian kernel $K_{\gamma}(x,x') = \exp(- \frac{1}{ 2 \gamma } \parallel x-x' \parallel ^2)$
+\end{itemize}
+With the quadratic kernel both models remain parametric, while with the gaussian kernel they both become nonparametric.
+
+\subsection{Hyperparameter tuning}
+Hyperparameters are tuned in the same way as in non-kernelized SVM and LR,
+except for the grids being more sparse so that they take a reasonable amount of time.
+For the same reason I decided not to tune $\gamma$ as a hyperparameter with the gaussian kernel, and leave it as a constant.
+
+Below are visualized results of hyperparameter tuning for kernelized SVM with quadratic (Figure \ref{fig:hyp_kqsvm}) and gaussian (Figure \ref{fig:hyp_kgsvm}) kernels,
+and for Kernelized LR with quadratic (Figure \ref{fig:hyp_kqlr}) and gaussian (Figure \ref{fig:hyp_kglr}) kernels.
+
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/svm_quadratic_hyper.pdf_tex}
+	\caption{Hyperparameter tuning results for kernelized SVM with quadratic kernel}
+	\label{fig:hyp_kqsvm}
+\end{figure}
+
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/svm_gaussian_hyper.pdf_tex}
+	\caption{Hyperparameter tuning results for kernelized SVM with gaussian kernel}
+	\label{fig:hyp_kgsvm}
+\end{figure}
+
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/logistic_quadratic_hyper.pdf_tex}
+	\caption{Hyperparameter tuning results for kernelized LR with quadratic kernel}
+	\label{fig:hyp_kqlr}
+\end{figure}
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/logistic_gaussian_hyper.pdf_tex}
+	\caption{Hyperparameter tuning results for kernelized LR with gaussian kernel}
+	\label{fig:hyp_kglr}
+\end{figure}
+
+
+\newpage
+\section{Evaluation and Analysis}
+
+\subsection{Model performance}
+After training against the training set with the chosen hyperparameters, each model is tested against the test set.
+
+All models seem to perform similarly, with the LR and gaussian kernelized LR being the best overall.
+
+It's worth noting that the non kernelized models are trained with less iterations,
+and the hyperparameter tuning has different coarseness across the models,
+so comparing them is not entirely fair.
+
+Below are visualized the accuracy (Figure \ref{fig:accuracy}), recall (Figure \ref{fig:recall}), precision (Figure \ref{fig:precision}), f1 scores (Figure \ref{fig:f1}) measured for each model.
+
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/model_accuracies.pdf_tex}
+	\caption{Models accuracy}
+	\label{fig:accuracy}
+\end{figure}
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/model_recalls.pdf_tex}
+	\caption{Models recall}
+	\label{fig:recall}
+\end{figure}
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/model_precisions.pdf_tex}
+	\caption{Models precision}
+	\label{fig:precision}
+\end{figure}
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/model_f1s.pdf_tex}
+	\caption{Models F1 score}
+	\label{fig:f1}
+\end{figure}
+
+\subsection{Overfitting or underfitting}
+The models are all implemented with a regularisation parameter to avoid overfitting.
+Either way, due to performance constraints,
+the number of iterations of training each model performs is very small,
+for the kernelized models it's even smaller than the training set size, so they are underfit.
+
+The kernelized models show lower recall scores, suggesting they are biased towards one class.
+This is probably due to them being underfit (even more so than the non kernelized models).
+
+Below are graphs for SVM (Figure \ref{fig:svm_loss}) and LR (Figure \ref{fig:lr_loss}) losses over training,
+showing the test loss staying close to the training loss,
+which is to be expected with the regularization being used.
+The number of iterations SVM and LR are trained for is 4000, so judging from these graphs they are not underfit.
+
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/svm_loss_graph.pdf_tex}
+	\caption{SVM hinge loss over training}
+	\label{fig:svm_loss}
+\end{figure}
+\begin{figure}[!htb]
+    \centering
+    \def\svgwidth{.5\columnwidth}
+    \input{../out/logistic_loss_graph.pdf_tex}
+	\caption{LR logistic loss over training}
+	\label{fig:lr_loss}
+\end{figure}
+
+\end{document}
